@@ -13,12 +13,17 @@ open; gameplay input resumes after closing.
 
 ## Issue #83: crash after 9 minutes, exit 3 (branch `fix/issue-83-crash`)
 
-Status: diagnosed, not fixed; no code change. v0.2.63, RTX 4070 SUPER, DLSS, width 2560, 60 FPS.
-The main thread faults writing to null at guest 0x95e2fa: a game pool allocator falls back to the
-game's own general heap, which returned null, and the game writes a block header without a check.
-The game's heap ran out; which heap and why is unknown. Direct memory was not exhausted. An 18 min
-local run with the same width and frame rate (no DLSS, other scene) did not crash. Next: the
-reporter's location, a repeat, and a run at width 1920. Evidence: `docs/verification/ISSUE_83_CRASH.md`.
+Status: allocator identified, crash not reproduced, no fix. The main thread faults writing to null
+at guest 0x95e2fa: the game's "Physics Heap" (Elephant memory manager, 350 MB committed at boot,
+identified by reading the live process) returned null while a physics pair map grew its
+0x1D0-byte record array. The runtime is not on that path, and the resolution recipe does not
+touch that heap. The reporter's hospital lycan (IV "Left Behind") and bridge (VIII) were played
+at their settings with FSR 1 and with DLSS: no fault; the maps peaked under 8% of capacity.
+Change: the Windows fault report now prints r8..r15 and 32 stack words, so the next crash log
+shows the requested size (exhaustion vs corruption). F1 checked: open/close, live settings,
+persistence across a restart including closing with the menu open.
+Next: a crash log from a build with this report; the reporter's bridge logs. The airship flicker
+is a separate defect, not investigated. Evidence: `docs/verification/ISSUE_83_CRASH.md`.
 
 ## Issue #79: shader recompilation every session (branch `fix/issue-79-cache-replay`)
 
