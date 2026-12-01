@@ -22,7 +22,8 @@ at their settings with FSR 1 and with DLSS: no fault; the maps peaked under 8% o
 Change: the Windows fault report now prints r8..r15 and 32 stack words, so the next crash log
 shows the requested size (exhaustion vs corruption). F1 checked: open/close, live settings,
 persistence across a restart including closing with the menu open.
-Next: a crash log from a build with this report; the reporter's bridge logs. The airship flicker
+The analysed log is the bridge crash (the reporter confirmed). Next: a crash log from a build
+with this report. The airship flicker
 is a separate defect, not investigated. Evidence: `docs/verification/ISSUE_83_CRASH.md`.
 
 ## Issue #79: shader recompilation every session (branch `fix/issue-79-cache-replay`)

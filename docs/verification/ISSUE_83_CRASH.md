@@ -189,5 +189,6 @@ No F1 code was touched. Checked with the rebuilt runtime, F1 menu on, bridge gam
 ## Next evidence to collect
 
 A crash log from a build with this report, at the bridge or the hospital: the requested size in
-the stack words decides between exhaustion and corruption. The reporter's bridge logs, already
-requested on the issue, tell whether the bridge crash has the same signature (0x95e2fa).
+the stack words decides between exhaustion and corruption. The reporter answered that the
+original attachments are the bridge crash, so the fault analysed above (0x95e2fa, 9 minutes in)
+is the bridge crash, right after the rocket launcher. No log of the hospital crash exists.
