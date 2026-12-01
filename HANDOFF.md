@@ -1,5 +1,25 @@
 # Handoff
 
+## Permanent invariant: the F1 in-game menu
+
+The F1 menu (`gpu/shim/ps4_overlay.cpp`, launcher switch `in_game_menu` /
+`ORDER1886_SETTINGS_MENU`) is a protected feature. It was broken once by unrelated work and had
+to be restored. No change may remove it, disable its activation (F1, Insert, R3+L2), drop any of
+its settings, break its keyboard/controller routing or its persistence (`runtime-menu.ini`,
+launcher import), or leave it out of a Windows or Linux package. A change that touches the
+overlay, input routing, settings files or packaging must check: F1 opens and closes, repeatedly,
+in gameplay; live settings apply; settings survive a restart, including closing with the menu
+open; gameplay input resumes after closing.
+
+## Issue #83: crash after 9 minutes, exit 3 (branch `fix/issue-83-crash`)
+
+Status: diagnosed, not fixed; no code change. v0.2.63, RTX 4070 SUPER, DLSS, width 2560, 60 FPS.
+The main thread faults writing to null at guest 0x95e2fa: a game pool allocator falls back to the
+game's own general heap, which returned null, and the game writes a block header without a check.
+The game's heap ran out; which heap and why is unknown. Direct memory was not exhausted. An 18 min
+local run with the same width and frame rate (no DLSS, other scene) did not crash. Next: the
+reporter's location, a repeat, and a run at width 1920. Evidence: `docs/verification/ISSUE_83_CRASH.md`.
+
 ## Issue #79: shader recompilation every session (branch `fix/issue-79-cache-replay`)
 
 Status: diagnostics and an opt-in fix implemented, build- and runtime-verified on NVIDIA

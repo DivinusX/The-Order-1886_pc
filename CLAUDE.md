@@ -34,6 +34,10 @@ briefly ahead of anything that had been reviewed.
 - Never publish a screenshot that shows the desktop. Evidence shots are the game window's client
   area, taken only while it is in front (`tools/order1886_step1_evidence.py` enforces this).
 - Ask before deleting anything you did not create in the current task.
+- The F1 in-game menu (`gpu/shim/ps4_overlay.cpp`) is protected: never remove it, disable its
+  activation (F1, Insert, R3+L2), drop settings from it, break its input routing or persistence,
+  or leave it out of a package. Changes near the overlay, input, settings or packaging re-check
+  F1 open/close, live settings, and persistence across a restart (see `HANDOFF.md`).
 - Every graphics claim needs evidence from a real run: a screenshot pair (setting on and off, same
   scene) or a frame-time capture, recorded in `docs/verification/<date>-<topic>.md` and linked
   from the PR. "Builds and tests pass" is not evidence that a rendering bug is fixed.
