@@ -165,6 +165,18 @@ static LONG fatal_exception(EXCEPTION_POINTERS *info) {
         fprintf(stderr,"Fault: exception 0x%08lx at %s (thread %lu)\n",record->ExceptionCode,where,GetCurrentThreadId());
     fprintf(stderr,"  rax=%016llx rbx=%016llx rcx=%016llx rdx=%016llx\n  rsi=%016llx rdi=%016llx rbp=%016llx rsp=%016llx\n",
             c->Rax,c->Rbx,c->Rcx,c->Rdx,c->Rsi,c->Rdi,c->Rbp,c->Rsp);
+    fprintf(stderr,"  r8 =%016llx r9 =%016llx r10=%016llx r11=%016llx\n  r12=%016llx r13=%016llx r14=%016llx r15=%016llx\n",
+            c->R8,c->R9,c->R10,c->R11,c->R12,c->R13,c->R14,c->R15);
+    /* The top of the stack: callers' saved registers and arguments (for example the size a
+     * guest allocator was asked for, #83) are only there. Unreadable words end the dump. */
+    for (int row=0; row<8; ++row) {
+        unsigned long long words[4];
+        SIZE_T got=0;
+        uintptr_t at=(uintptr_t)c->Rsp+(uintptr_t)row*sizeof(words);
+        if (!ReadProcessMemory(GetCurrentProcess(),(void *)at,words,sizeof(words),&got) || got!=sizeof(words)) break;
+        fprintf(stderr,"  [rsp+%02x] %016llx %016llx %016llx %016llx\n",(unsigned)(row*sizeof(words)),
+                words[0],words[1],words[2],words[3]);
+    }
     if (gpu_enabled) ps4gpu_dump_guest_writes(info);
     /* rbp chain (guest and host code keep frame pointers). */
     uintptr_t rbp=(uintptr_t)c->Rbp;
