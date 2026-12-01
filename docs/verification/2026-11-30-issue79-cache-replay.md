@@ -68,11 +68,39 @@ Frame times are host-present intervals outside loading screens (`frame-trace.csv
 - Screenshots at the same wall time (`runB-t50.png` / `runC-t50.png`, t80) show the same shading
   and the same subtitle line. Visual parity in this cutscene only.
 
+## Prompt glyphs with replay on (the v0.2.26 concern)
+
+Same runtime, Prologue > "Desperate Measures" from chapter select (the scene loops on a failed
+QTE, so its prompts repeat). pA: cold cache; pB2: A's cache, replay off; pC: A's cache, replay
+on. Shots every 8 s.
+
+| run | warm-up | refusals | translations | SRT-fallback shaders translated | frames >100 ms | max |
+|---|---|---|---|---|---|---|
+| pA | — | — | 421 | 110 | 10 | 534 ms |
+| pB2 | 214 / 346 | SRT fallback 132 | 201 | 122 | 6 | 236 ms |
+| pC | 346 / 346 | none | **0** | 0 | 4 | 226 ms |
+
+pB2 got past the QTE into scenes outside A's cache, so its translation count includes new
+content; pC stayed in the cached loop.
+
+- The in-world QTE prompt (cross button disc on the hand) and the "Turning Point" tutorial panel
+  (R stick, square) render with their button symbols in pC, the same as in the cold run
+  (`docs/images/issue79/glyph-qte-compare.png`, `glyph-panel-compare.png`; the outer ring in one
+  pC crop is the QTE timer at another moment). pC translated nothing, so every pipeline it drew,
+  the prompts' included, came from the store.
+- A pass census (run pD2: replay on, census shader list raised from 8 to 256 in a local,
+  uncommitted build) shows replayed SRT-fallback shaders on screen in this scene: 18-30 per
+  frame in 5 of 30 captured frames. No frame showed corruption.
+- Not proven: that the prompt glyph's own shader is an SRT-fallback variant in this build (the
+  v0.2.26 commit says it was then). The census frames could not be aligned with the frames that
+  show the prompt (shots follow each capture by about 0.3 s).
+- The newspaper prompt named in 5379433 was not reached.
+
+![QTE prompt](../images/issue79/glyph-qte-compare.png)
+![Tutorial panel](../images/issue79/glyph-panel-compare.png)
+
 ## Not verified
 
-- **The world-prompt glyph that the v0.2.26 refusal protects.** C did not reach an interaction
-  prompt. Until it is checked with a replayed fallback variant, replay stays opt-in and the
-  default behaviour is unchanged.
 - AMD / RDNA 2 (the reporter's RX 6600), Windows 10, a Windows reboot between sessions: not
   tested. Every session here is a full process start; no OS restart was done.
 - Cutscene A/V: subtitles at t50/t80 matched between the cold run (5.1 s of frames over 50 ms)
