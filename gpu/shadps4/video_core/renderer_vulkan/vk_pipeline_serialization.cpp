@@ -28,6 +28,7 @@
 #include "video_core/renderer_vulkan/vk_amd_paths.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
+#include "video_core/renderer_vulkan/vk_replay_policy.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
 #include "video_core/renderer_vulkan/vk_warmup_inbox.h"
 
@@ -47,6 +48,19 @@ namespace {
 u32 CurrentShaderBinaryVersion() {
     return Serialization::ShaderBinaryVersion +
            (AmdPathsOff::Current().shaderext ? 32u : 0u);
+}
+
+// Issue #79: refused stage loads are counted and printed with each warm-up summary.
+ReplayPolicy::Counters replay_refusals;
+
+bool ReplaySrtFallbackVariants() {
+    static const bool value = EmulatorSettingsImpl::Flag("ORDER1886_REPLAY_SRT_FALLBACK", false);
+    return value;
+}
+
+bool Refuse(ReplayPolicy::Refusal refusal) {
+    replay_refusals.Count(refusal);
+    return false;
 }
 } // namespace
 
@@ -662,13 +676,13 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info, Shader::Info
     u32 meta_version{};
     meta.Read(meta_version);
     if (meta_version != Serialization::ShaderMetaVersion) {
-        return false;
+        return Refuse(ReplayPolicy::Refusal::MetaVersion);
     }
 
     u32 binary_version{};
     meta.Read(binary_version);
     if (binary_version != CurrentShaderBinaryVersion()) {
-        return false;
+        return Refuse(ReplayPolicy::Refusal::BinaryVersion);
     }
 
     u64 perm_hash_ar{};
@@ -676,23 +690,24 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info, Shader::Info
     meta.Read(perm_idx);
 
     if (!spec.Deserialize(ar) || !info.Deserialize(ar) || !effective_info.Deserialize(ar)) {
-        return false;
+        return Refuse(ReplayPolicy::Refusal::MetaCorrupt);
     }
 
-    // Variants whose extended-userdata flattening failed read the canonical guest
-    // tables through bindings the meta cannot faithfully describe; replaying them
-    // at least renders world-prompt glyphs invisible, and was seen to crash
-    // pipeline creation in the Vulkan driver (unverified: that repro mixed caches
-    // between two compiler toolchains, so the crash evidence is contaminated -
-    // re-test with one toolchain before changing this guard). They compile fresh.
-    if (effective_info.srt_offset_fallback) {
-        return false;
-    }
-
+    // Variants whose extended-userdata flattening failed were refused (v0.2.26) because the
+    // binary read the canonical guest tables while the meta described the flattened layout:
+    // replays rendered world-prompt glyphs invisible, and pipeline creation was seen to crash
+    // (unverified: that repro mixed caches between two compiler toolchains). Since
+    // ShaderBinaryVersion 17 those reads go through the page table, whose buffers are part of the
+    // persisted Info. Refused, they compile fresh in every session (issue #79: 65% of one store),
+    // so ORDER1886_REPLAY_SRT_FALLBACK=1 replays them for an A/B check of the glyph and stalls.
     // Motion vertex shaders embed session-local buffer device addresses. They must be
     // recompiled for the current allocation, never loaded from a previous process.
-    if (info.hw_stage == Shader::HwStage::Vertex && spec.runtime_info.hw.vs.motion_vectors) {
-        return false;
+    const auto refusal = ReplayPolicy::Classify(
+        effective_info.srt_offset_fallback,
+        info.hw_stage == Shader::HwStage::Vertex && spec.runtime_info.hw.vs.motion_vectors,
+        ReplaySrtFallbackVariants());
+    if (refusal != ReplayPolicy::Refusal::None) {
+        return Refuse(refusal);
     }
 
     fetch_shader_data = spec.fetch_shader_data;
@@ -739,7 +754,7 @@ bool PipelineCache::LoadComputePipeline(Serialization::Archive& ar) {
     Storage::DataBase::Instance().Load(Storage::BlobType::ShaderMeta,
                                        fmt::format("{:#018x}", compute_key.value), meta_blob);
     if (meta_blob.empty()) {
-        return false;
+        return Refuse(ReplayPolicy::Refusal::MetaMissing);
     }
 
     Serialization::Archive meta_ar{std::move(meta_blob)};
@@ -849,7 +864,7 @@ bool PipelineCache::LoadGraphicsPipeline(Serialization::Archive& ar) {
         Storage::DataBase::Instance().Load(Storage::BlobType::ShaderMeta,
                                            fmt::format("{:#018x}", hash), meta_blob);
         if (meta_blob.empty()) {
-            return false;
+            return Refuse(ReplayPolicy::Refusal::MetaMissing);
         }
 
         Serialization::Archive meta_ar{std::move(meta_blob)};
@@ -915,7 +930,7 @@ bool PipelineCache::LoadPipelineStage(Serialization::Archive& ar, size_t stage) 
                                        fmt::format("{:#018x}_{}", program->info.pgm_hash, perm_idx),
                                        spv);
     if (spv.empty()) {
-        return false;
+        return Refuse(ReplayPolicy::Refusal::SpvMissing);
     }
 
     // Permutation hash depends on shader variation index. To prevent collisions, we need insert it
@@ -1097,6 +1112,9 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32)>& progress) {
                 num_total_pipelines,
                 std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(),
                 warmup_threads);
+    // Stage loads, so a stage shared by several skipped pipelines counts once for each.
+    std::printf("Pipeline warm-up refusals: %s (SRT fallback replay %s)\n",
+                replay_refusals.Take().c_str(), ReplaySrtFallbackVariants() ? "on" : "off");
     LOG_INFO(Render, "Preloaded {} pipelines", num_pipelines);
     ReportPipelineBinaryCache();
     if (num_total_pipelines > num_pipelines) {
@@ -1264,8 +1282,12 @@ void PipelineCache::ReadWarmEntry(BackgroundWarmup& warm, std::vector<u8>&& data
                         module_time = ElapsedNs(module_started);
                         warm.module_ns += module_time;
                         ++warm.modules;
+                    } else {
+                        Refuse(ReplayPolicy::Refusal::SpvMissing);
                     }
                 }
+            } else {
+                Refuse(ReplayPolicy::Refusal::MetaMissing);
             }
             warm.shader_io_ns += ElapsedNs(io_started) - module_time;
             if (!stage->module) {
@@ -1442,6 +1464,9 @@ void PipelineCache::PumpWarmUp() {
     std::printf("Pipeline warm-up: %u of %u pipelines in %.2f s in the background (%u threads)\n",
                 warm.loaded, warm.total.load(),
                 std::chrono::duration<double>(now - warm.started).count(), warm.threads);
+    // Distinct stages here: the background reader loads each stage once.
+    std::printf("Pipeline warm-up refusals: %s (SRT fallback replay %s)\n",
+                replay_refusals.Take().c_str(), ReplaySrtFallbackVariants() ? "on" : "off");
     LOG_INFO(Render, "Preloaded {} pipelines in the background", warm.loaded);
     ReportPipelineBinaryCache();
     std::printf("Warm-up profile: reader wall %.3f s, entries %.3f s, shader IO/meta %.3f s, "
