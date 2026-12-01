@@ -52,7 +52,7 @@ MINGW*|MSYS*)
                perf-overlay cheats order-shader-math order-spirv addr64-readconst pipeline-binary-cache
                pipeline-binary-initialization amd-paths mouse-look mp3 videodec
                trophy-history audio-downmix cpu-check isa-emulate isa-stub tsc-clock
-               png-decode aliasing depth-stencil-state async-compiler warmup-inbox
+               png-decode aliasing depth-stencil-state async-compiler warmup-inbox replay-policy
                wave-stats pass-census frame-capture async-pipeline-cache
                async-fetch-snapshot readback-queue wait-diagnostics readback-sources page-state selective-readbacks htile-metadata image-rejection image-type-map upstream-fixes sampler-validity index-buffer-request stencil-surface missing-imports gnm-decisions shared-memory-barriers irq-controller)
         ninja -C out/gpu "${tests[@]/%/-test}"

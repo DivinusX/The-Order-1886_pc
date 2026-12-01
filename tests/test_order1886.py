@@ -115,6 +115,7 @@ class OrderBackendTests(unittest.TestCase):
                      'ORDER1886_UNKNOWN': 'stale', 'ORDER1886_UPSCALER': 'fsr31',
                      'ORDER1886_PREP_WORKERS': '8',
                      'ORDER1886_DIAG_RESOURCE_SHARPS': '1', 'ORDER1886_FATAL_DUMP': '1',
+                     'ORDER1886_REPLAY_SRT_FALLBACK': '1',
                      'ORDER1886_USER_DIR': 'obsolete-save-directory'}
         before = dict(inherited)
         runtime = self.base / 'runtime binaries' / 'probe.exe'
@@ -127,6 +128,8 @@ class OrderBackendTests(unittest.TestCase):
         self.assertNotIn('ORDER1886_UNKNOWN', env)
         self.assertEqual(env['ORDER1886_DIAG_RESOURCE_SHARPS'], '1')
         self.assertEqual(env['ORDER1886_FATAL_DUMP'], '1')
+        # Issue #79: a player's A/B switch for cached SRT-fallback variants reaches the runtime.
+        self.assertEqual(env['ORDER1886_REPLAY_SRT_FALLBACK'], '1')
         self.assertEqual(env['ORDER1886_GAME_PROFILE'], 'order1886')
         self.assertEqual(env['ORDER1886_USER_DIR'], str(self.user.resolve()))
         gpu_home = Path(env['ORDER1886_GPU_USER_DIR'])
